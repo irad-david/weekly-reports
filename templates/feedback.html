@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Feedback{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Feedback</h1>
+    <p class="lede">Tell us what is confusing, missing or slow, so we can improve the weekly reports.</p>
+  </div>
+</div>
+
+<div class="grid-3">
+  <form method="post" class="card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>About
+      <select name="topic">{% for t in topics %}<option>{{ t }}</option>{% endfor %}</select></label>
+    <label>Your feedback
+      <textarea name="message" rows="5" required placeholder="For example: I would like to copy last week's note, or the status list needs an option for 'Waiting for office'."></textarea></label>
+    <button class="btn btn-primary" data-busy-label="Sending…">{{ ui.icon('send') }}Send feedback</button>
+  </form>
+
+  <section class="card" aria-labelledby="fb-h">
+    <div class="card-head"><h2 id="fb-h">{{ 'All feedback' if g.user.role == 'senior' else 'What you have sent' }}</h2></div>
+    {% for i in items %}
+    <article class="feedback-item {% if i.done %}done{% endif %}">
+      <span class="rail {{ 'done' if i.done else 'progress' }}" aria-hidden="true"></span>
+      <div class="grow">
+        <div class="tags">
+          <strong>{{ i.topic }}</strong>
+          {% if i.done %}<span class="chip ok">{{ ui.icon('check') }}Done</span>{% endif %}
+        </div>
+        <p class="muted small">{{ i.name }}, {{ i.created_at[8:10]|int }}/{{ i.created_at[5:7]|int }} at {{ i.created_at[11:16] }}</p>
+        <p class="msg">{{ i.message }}</p>
+        {% if g.user.role == 'senior' %}
+        <form method="post" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="done_id" value="{{ i.id }}">
+          <button class="link-btn small">{{ 'Mark as not done' if i.done else 'Mark as done' }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </article>
+    {% else %}
+    <p class="empty">{{ ui.icon('info') }}No feedback yet.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "_fields.html" as f with context %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Admin</h1>
+    <p class="lede">Officers, the meeting rota and the activities that appear every week.</p>
+  </div>
+</div>
+
+<section class="card" aria-labelledby="officers-h">
+  <div class="card-head">
+    <h2 id="officers-h">Officers</h2>
+  </div>
+  <p class="hint"><strong>Rota</strong> sets the order in which officers chair the weekly meeting (blank means not on the rota). The secretary is the next person after the chair, and officers who said they will be away are skipped.</p>
+  <div class="table-wrap">
+  <table class="admin">
+    <thead><tr><th>Name</th><th>Username</th><th>Email (for reminders)</th><th>Role</th><th>Rota</th><th class="center">Active</th><th></th></tr></thead>
+    <tbody>
+    {% for o in officers %}
+      <tr>
+        <td><input form="o{{ o.id }}" name="name" value="{{ o.name }}" required aria-label="Name"></td>
+        <td><input form="o{{ o.id }}" name="username" value="{{ o.username }}" required aria-label="Username"></td>
+        <td><input form="o{{ o.id }}" name="email" type="email" value="{{ o.email }}" aria-label="Email"></td>
+        <td><select form="o{{ o.id }}" name="role" aria-label="Role"><option value="officer">Officer</option><option value="senior" {% if o.role == 'senior' %}selected{% endif %}>Senior</option></select></td>
+        <td><input form="o{{ o.id }}" name="rota_order" type="number" min="1" value="{{ o.rota_order if o.rota_order is not none else '' }}" class="short" aria-label="Rota position"></td>
+        <td class="center"><input form="o{{ o.id }}" name="active" type="checkbox" value="1" {% if o.active %}checked{% endif %} aria-label="Active"></td>
+        <td>
+          <div class="row-tools">
+            <form id="o{{ o.id }}" method="post" action="{{ url_for('main.save_officer', officer_id=o.id) }}" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-secondary">Save</button>
+            </form>
+            <form method="post" action="{{ url_for('main.reset_password', officer_id=o.id) }}" class="inline" data-confirm="Give {{ o.name }} a new temporary password?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-ghost">{{ ui.icon('key') }}Reset password</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+      <tr>
+        <td><input form="onew" name="name" placeholder="Surname Given-name" required aria-label="New officer name"></td>
+        <td><input form="onew" name="username" placeholder="username" required aria-label="New officer username"></td>
+        <td><input form="onew" name="email" type="email" aria-label="New officer email"></td>
+        <td><select form="onew" name="role" aria-label="New officer role"><option value="officer">Officer</option><option value="senior">Senior</option></select></td>
+        <td><input form="onew" name="rota_order" type="number" min="1" class="short" aria-label="New officer rota position"></td>
+        <td></td>
+        <td><div class="row-tools"><form id="onew" method="post" action="{{ url_for('main.save_officer') }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-primary">{{ ui.icon('plus') }}Add officer</button></form></div></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="recurring-h">
+  <div class="card-head"><h2 id="recurring-h">Activities that repeat every week</h2></div>
+  <p class="hint">These are added to each new week automatically, so nobody has to retype them. Changes apply to weeks created from now on.</p>
+  {% for t in recurring + [None] %}
+  <form method="post" action="{{ url_for('main.save_recurring', recurring_id=t.id) if t else url_for('main.save_recurring') }}" class="recurring {% if not t %}new{% endif %}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if not t %}<h3 style="margin-bottom: 10px">Add a recurring activity</h3>{% endif %}
+    <label>Activity <input name="title" value="{{ t.title if t else '' }}" {% if t %}required{% endif %}></label>
+    <div class="fields-4">
+      <label>Department {{ f.dept_select('department', t.department if t else None) }}</label>
+      <label>Funding {{ f.funding_select('funded', t.funded if t else 0) }}</label>
+      <label>Order <input name="seq" type="number" value="{{ t.seq if t else '' }}" class="short"></label>
+      {% if t %}<label class="check"><input type="checkbox" name="active" value="1" {% if t.active %}checked{% endif %}> Active</label>{% endif %}
+    </div>
+    <div class="fields-2">
+      <label>Target <input name="target" value="{{ t.target if t else '' }}"></label>
+      <label>Expected output <input name="expected_output" value="{{ t.expected_output if t else '' }}"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="kind" value="meeting" {% if t and t.kind == 'meeting' %}checked{% endif %}> Weekly meeting (chair and secretary come from the rota)</label>
+    {% if not (t and t.kind == 'meeting') %}
+    <details class="disclose" {% if t %}open{% endif %}><summary>Responsible officer(s)</summary>{{ f.officer_checks('officers', t.officer_ids if t else []) }}</details>
+    {% endif %}
+    <div class="actions-row" style="margin-top: 8px">
+      <button class="btn btn-sm {{ 'btn-secondary' if t else 'btn-primary' }}">{{ 'Save' if t else 'Add' }}</button>
+      {% if t %}<button name="action" value="delete" class="btn btn-sm btn-danger" data-confirm-click="Delete this recurring activity?">{{ ui.icon('trash') }}Delete</button>{% endif %}
+    </div>
+  </form>
+  {% endfor %}
+</section>
+
+<section class="card" aria-labelledby="dept-h">
+  <div class="card-head"><h2 id="dept-h">Departments</h2></div>
+  <div class="tags" style="margin-bottom: 14px">{% for d in departments %}<span class="tag">{{ d }}</span>{% endfor %}</div>
+  <form method="post" action="{{ url_for('main.add_department') }}" class="actions-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="name" placeholder="New department name" required aria-label="New department name" style="flex: 1; min-width: 220px; margin: 0">
+    <button class="btn btn-secondary">{{ ui.icon('plus') }}Add department</button>
+  </form>
+</section>
+{% endblock %}

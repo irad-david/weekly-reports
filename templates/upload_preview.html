@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Check reports{% endblock %}
+
+{% macro change_list(c, details_only=false) -%}
+{% if not details_only %}<span class="num">{{ c.updated|length }}</span> updated, <span class="num">{{ c.added|length }}</span> added, <span class="num">{{ c.removed|length }}</span> removed{% endif %}
+{%- if c.added or c.removed %}
+<details class="disclose"><summary>Show which</summary>
+  <ul class="small">
+    {% for t in c.added %}<li><strong>Added:</strong> {{ t }}</li>{% endfor %}
+    {% for t in c.removed %}<li><strong>Removed:</strong> {{ t }}</li>{% endfor %}
+  </ul>
+</details>
+{%- endif %}
+{%- endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Check before importing</h1>
+    <p class="lede">Nothing has been saved yet. {% if summaries|length == 1 %}This is what importing this report will change.{% else %}This is what importing these {{ summaries|length }} reports will change, oldest week first.{% endif %}</p>
+  </div>
+</div>
+
+{% if errors %}
+<div class="notice warn" role="alert">{{ ui.icon('alert') }}
+  <div><strong>These files could not be read and will be left out:</strong>
+    <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endif %}
+
+{% for s in summaries %}
+<section class="card" aria-labelledby="r{{ loop.index }}">
+  <div class="card-head">
+    <div>
+      <h2 id="r{{ loop.index }}">Week ending {{ fmt_day(s.reporting[1]) }}</h2>
+      <p>{{ s.name }}</p>
+    </div>
+    {% if s.finalised %}<span class="chip ok">{{ ui.icon('lock') }}Will be finalised</span>
+    {% else %}<span class="chip warn">{{ ui.icon('alert') }}Stays open</span>{% endif %}
+  </div>
+  <ul class="rows">
+    <li>{{ ui.icon('check-circle') }}<div class="grow">
+      <div class="title">Status report, {{ fmt_range(s.reporting[0], s.reporting[1]) }}</div>
+      <div class="sub">{% if s.status %}{{ change_list(s.status) }}{% else %}Not changed{% endif %}</div>
+    </div></li>
+    <li>{{ ui.icon('calendar') }}<div class="grow">
+      <div class="title">Plan for {{ fmt_range(s.planning[0], s.planning[1]) }}</div>
+      {% set filled = s.plan.updated|length if s.plan else 0 %}
+      <div class="sub">{% if s.plan_mode == 'replace' %}{{ change_list(s.plan) }}
+      {% elif s.plan_mode == 'merge' %}Officers are already reporting on that week, so nothing there is changed or removed. <span class="num">{{ s.plan.added|length }}</span> planned activit{{ 'y' if s.plan.added|length == 1 else 'ies' }} added{% if filled %}, <span class="num">{{ filled }}</span> missing target{{ 's' if filled != 1 }} filled in{% endif %}.{{ change_list(s.plan, details_only=true) }}
+      {% elif s.plan_mode == 'fill' %}Not replaced, because that week is finalised{% if filled %}; {{ filled }} missing target{{ 's' if filled != 1 }} will be filled in{% endif %}.
+      {% else %}Not changed{% endif %}</div>
+    </div></li>
+    {% if s.new_officers %}
+    <li>{{ ui.icon('users') }}<div class="grow">
+      <div class="title">New officer{{ 's' if s.new_officers|length > 1 }}: {{ s.new_officers|join(', ') }}</div>
+      <div class="sub">Name not recognised. If it is a misspelling, cancel and correct the name in the report.</div>
+    </div></li>
+    {% endif %}
+  </ul>
+  {% for w in s.warnings %}
+  <p class="notice warn" style="margin: 12px 0 0">{{ ui.icon('alert') }}<span>{{ w }}</span></p>
+  {% endfor %}
+</section>
+{% endfor %}
+
+<form method="post" action="{{ url_for('main.confirm_upload', token=token) }}" class="actions-row">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="btn btn-primary">{{ ui.icon('check') }}Import {{ summaries|length }} report{{ 's' if summaries|length != 1 }}</button>
+  <a class="btn btn-ghost" href="{{ url_for('main.upload_reports') }}">Cancel</a>
+</form>
+{% endblock %}

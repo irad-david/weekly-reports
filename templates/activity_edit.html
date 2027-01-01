@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "_fields.html" as f with context %}
+{% block title %}{{ 'Edit activity' if a else 'Add activity' }}{% endblock %}
+{% block content %}
+{% set ws, we = week_dates(week) %}
+{% set is_plan = (a is none and section == 'plan') or (a is not none and week.monday > report_week) %}
+<div class="page-head">
+  <div>
+    <h1>{{ 'Edit activity' if a else 'Add activity' }}</h1>
+    <p class="lede">{{ 'Planned for' if is_plan else 'Status report for' }} {{ fmt_range(ws, we) }}.</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('main.dashboard', week=report_week) }}">{{ ui.icon('chevron-left') }}Back to dashboard</a>
+</div>
+
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Activity <textarea name="title" rows="2" required>{{ a.title if a else '' }}</textarea></label>
+  <div class="fields-2">
+    <label>Department {{ f.dept_select('department', a.department if a else None) }}</label>
+    <label>Funding {{ f.funding_select('funded', a.funded if a else 0) }}</label>
+  </div>
+  <div class="fields-2">
+    <label>Specific target for the week <textarea name="target" rows="2">{{ a.target if a else '' }}</textarea></label>
+    <label>Expected output <textarea name="expected_output" rows="2">{{ a.expected_output if a else '' }}</textarea></label>
+  </div>
+
+  <h2 class="section-title">{{ ui.icon('users') }}Responsible officer(s)</h2>
+  <label class="check"><input type="checkbox" name="kind" value="meeting" data-toggle="meeting-fields" data-untoggle="normal-fields" {% if a and a.kind == 'meeting' %}checked{% endif %}> This is the weekly meeting (chairperson and secretary)</label>
+  <div id="meeting-fields" class="fields-2" {% if not (a and a.kind == 'meeting') %}hidden{% endif %}>
+    <label>Chairperson {{ f.officer_select('chair_id', a.chair_id if a else None) }}</label>
+    <label>Secretary {{ f.officer_select('secretary_id', a.secretary_id if a else None) }}</label>
+  </div>
+  <div id="normal-fields" {% if a and a.kind == 'meeting' %}hidden{% endif %}>
+    {{ f.officer_checks('officers', a.officer_ids if a else []) }}
+  </div>
+
+  {% if not is_plan %}
+  <h2 class="section-title">{{ ui.icon('check-circle') }}Status and progress</h2>
+  {{ f.status_picker('status', a.status if a else '') }}
+  <div class="fields-2" style="margin-top: 14px">
+    <label>What was done <textarea name="progress" rows="3">{{ a.progress if a else '' }}</textarea></label>
+    <div>
+      <label>Pending or next action <textarea name="next_action" rows="2">{{ a.next_action if a else '' }}</textarea></label>
+      <div class="counter">
+        <label>Done<input type="number" min="0" name="done" value="{{ a.done_count if a and a.done_count is not none else '' }}"></label>
+        <span>of</span>
+        <label>Total<input type="number" min="0" name="total" value="{{ a.total_count if a and a.total_count is not none else '' }}"></label>
+      </div>
+    </div>
+  </div>
+  <label>Exact wording for the report <small>(optional; replaces the generated status text)</small>
+    <textarea name="report_status_text" rows="2" placeholder="{{ status_text(a) if a else '' }}">{{ a.report_status_text if a else '' }}</textarea></label>
+  {% else %}
+    <input type="hidden" name="status" value="{{ a.status if a else '' }}">
+    <input type="hidden" name="progress" value="{{ a.progress if a else '' }}">
+    <input type="hidden" name="next_action" value="{{ a.next_action if a else '' }}">
+    <input type="hidden" name="report_status_text" value="{{ a.report_status_text if a else '' }}">
+    <input type="hidden" name="done" value="{{ a.done_count if a and a.done_count is not none else '' }}">
+    <input type="hidden" name="total" value="{{ a.total_count if a and a.total_count is not none else '' }}">
+  {% endif %}
+
+  <div class="actions-row" style="margin-top: 8px">
+    <button class="btn btn-primary">{{ ui.icon('save') }}Save activity</button>
+    <a class="btn btn-ghost" href="{{ url_for('main.dashboard', week=report_week) }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

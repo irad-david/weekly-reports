@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "_fields.html" as f with context %}
+{% block title %}My week{% endblock %}
+{% block content %}
+{% set ws, we = week_dates(week) %}
+{% set ns, ne = week_dates(nxt) %}
+{% set status_url = url_for('main.my_week', week=monday.isoformat()) %}
+{% set plan_url = url_for('main.my_week', week=monday.isoformat(), tab='plan') %}
+{% set total = status_items|length %}
+{% set done = status_items|selectattr('status')|list|length %}
+{% set carryable = status_items|rejectattr('recurring_id')|rejectattr('kind', 'eq', 'meeting')|list %}
+<div class="page-head">
+  <div>
+    <h1>My week</h1>
+    <p class="lede">Reporting on <strong>{{ fmt_range(ws, we) }}</strong> and planning <strong>{{ fmt_range(ns, ne) }}</strong>.</p>
+  </div>
+  <nav class="week-switch" aria-label="Choose week">
+    <a href="{{ url_for('main.my_week', week=prev_monday.isoformat()) }}">{{ ui.icon('chevron-left') }}<span>Previous</span></a>
+    {% if not is_current %}<a class="current" href="{{ url_for('main.my_week') }}">This week</a>{% endif %}
+    <a href="{{ url_for('main.my_week', week=next_monday.isoformat()) }}"><span>Next</span>{{ ui.icon('chevron-right') }}</a>
+  </nav>
+</div>
+
+{% if locked %}
+<div class="notice info">{{ ui.icon('lock') }}<p>This week's report has been finalised, so it is read-only. Ask the senior officer if something needs changing.</p></div>
+{% elif submission %}
+<div class="notice ok">{{ ui.icon('check-circle') }}<p>You submitted this update on {{ submission.submitted_at[8:10]|int }}/{{ submission.submitted_at[5:7]|int }} at {{ submission.submitted_at[11:16] }}. You can still change it until the report is finalised.</p></div>
+{% endif %}
+
+<div class="draft-banner" data-draft-banner hidden>
+  {{ ui.icon('save') }}
+  <p>You have unsaved changes from earlier on this device.</p>
+  <div class="actions-row">
+    <button type="button" class="btn btn-sm btn-primary" data-draft-restore>Restore them</button>
+    <button type="button" class="btn btn-sm btn-ghost" data-draft-discard>Discard</button>
+  </div>
+</div>
+
+<nav class="week-tabs" aria-label="Parts of my week">
+  <a href="{{ status_url }}" data-tab="status" {% if not plan_tab %}aria-current="true"{% endif %}>
+    <strong>{{ ui.icon('check-circle') }}What happened this week</strong>
+    <span class="tab-dates">{{ fmt_range(ws, we) }}</span>
+    <span class="tab-count" data-tab-progress>{{ done }} of {{ total }} updated</span>
+  </a>
+  <a href="{{ plan_url }}" data-tab="plan" {% if plan_tab %}aria-current="true"{% endif %}>
+    <strong>{{ ui.icon('calendar') }}Plan for next week</strong>
+    <span class="tab-dates">{{ fmt_range(ns, ne) }}</span>
+    <span class="tab-count" data-plan-count>{{ plan_items|length + carryable|selectattr('carry_forward')|list|length }} planned</span>
+  </a>
+</nav>
+
+<form method="post" id="week-form" data-draft-key="weekly-draft:{{ g.user.id }}:{{ monday.isoformat() }}" data-autosave-url="{{ url_for('main.autosave_my_week', week=monday.isoformat()) }}" {% if locked %}data-locked{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <fieldset {% if locked %}disabled{% endif %}>
+
+  <section id="status" data-panel {% if plan_tab %}hidden{% endif %}>
+  <h2 class="visually-hidden">What happened this week</h2>
+  <p class="hint">Choose a status for each activity and add a short note. Tick <em>Continue next week</em> for unfinished work and it moves into next week's plan for you.</p>
+
+  {% for a in status_items %}
+  {% set p = 's-' ~ a.id ~ '-' %}
+  <article class="activity" data-activity data-state="{{ state_group(a) if a.status else '' }}">
+    <div class="activity-head">
+      <h3>{{ a.title }}</h3>
+      <div class="tags">
+        <span class="tag">{{ a.department }}</span>
+        {% if a.recurring_id %}<span class="tag">{{ ui.icon('repeat') }}Every week</span>{% endif %}
+        {% if a.funded %}<span class="tag funded">Funded</span>{% endif %}
+      </div>
+    </div>
+    {% set people = officer_lines(a) %}
+    {% if people|length > 1 or a.kind == 'meeting' %}<p class="meta"><span>{{ ui.icon('users') }}{{ people|join(', ') }}</span></p>{% endif %}
+    {% if a.target %}<p class="target"><strong>Target:</strong> {{ a.target }}</p>{% endif %}
+
+    {{ f.status_picker(p ~ 'status', a.status) }}
+
+    <div class="fields-2" style="margin-top: 14px">
+      <label>What was done <small>(one or two sentences)</small>
+        <textarea name="{{ p }}progress" rows="2" placeholder="For example: Final accounts collected from 2 more town councils.">{{ a.progress }}</textarea></label>
+      <div>
+        <label>Pending or next action
+          <input name="{{ p }}next" value="{{ a.next_action }}" placeholder="For example: Follow up with the remaining 6 councils." data-next-for="{{ a.id }}"></label>
+        <div class="counter">
+          <label>Done <small>(optional)</small><input type="number" min="0" name="{{ p }}done" value="{{ a.done_count if a.done_count is not none else '' }}" inputmode="numeric"></label>
+          <span>of</span>
+          <label>Total<input type="number" min="0" name="{{ p }}total" value="{{ a.total_count if a.total_count is not none else '' }}" inputmode="numeric"></label>
+        </div>
+      </div>
+    </div>
+
+    {% if not a.recurring_id and a.kind != 'meeting' %}
+    <label class="check"><input type="checkbox" name="{{ p }}carry" value="1" data-toggle="carry-{{ a.id }}" data-carry-for="{{ a.id }}" {% if a.carry_forward %}checked{% endif %}> Continue this next week</label>
+    <p class="carried-note">{{ ui.icon('repeat') }}<span>Added to your plan. <a href="{{ plan_url }}" data-tab="plan">Set its target for next week</a></span></p>
+    {% endif %}
+  </article>
+  {% else %}
+  <p class="empty">{{ ui.icon('info') }}Nothing was planned for you this week. Add anything you worked on below.</p>
+  {% endfor %}
+
+  <div id="new-status"></div>
+  <button type="button" class="btn btn-dashed" data-add="status" style="margin-top: 12px">{{ ui.icon('plus') }}Add something you did that was not planned</button>
+  <div class="tab-next"><a class="btn btn-secondary" href="{{ plan_url }}" data-tab="plan">Next: Plan for next week{{ ui.icon('chevron-right') }}</a></div>
+  </section>
+
+  <section id="plan" data-panel {% if not plan_tab %}hidden{% endif %}>
+  <h2 class="visually-hidden">Plan for next week</h2>
+  <p class="hint">Work you ticked to continue is already here, and weekly routine items are added for you. Add anything new below.</p>
+
+  {% for a in carryable %}
+  {% set p = 's-' ~ a.id ~ '-' %}
+  {% set child = children.get(a.id) %}
+  <article class="activity" id="carry-{{ a.id }}" {% if not a.carry_forward %}hidden{% endif %}>
+    <div class="activity-head"><div class="tags"><span class="tag">{{ ui.icon('repeat') }}Continued from this week</span></div></div>
+    <p class="meta">{{ a.title }}</p>
+    <label>Activity <input name="{{ p }}ctitle" value="{{ child.title if child else '' }}" placeholder="Uses your next action if left empty" data-ctitle-for="{{ a.id }}"></label>
+    <div class="fields-2">
+      <label>Target for the week <input name="{{ p }}ctarget" value="{{ child.target if child else '' }}" placeholder="For example: Collect the remaining 6 final accounts."></label>
+      <label>Expected output <input name="{{ p }}coutput" value="{{ child.expected_output if child else a.expected_output }}"></label>
+    </div>
+  </article>
+  {% endfor %}
+
+  {% for a in plan_items %}
+  {% set p = 'p-' ~ a.id ~ '-' %}
+  <article class="activity">
+    {% if a.kind == 'meeting' %}
+      <div class="activity-head"><h3>{{ a.title }}</h3><div class="tags"><span class="tag">{{ ui.icon('repeat') }}Every week</span></div></div>
+      <p class="meta"><span>{{ ui.icon('users') }}{{ officer_lines(a)|join(', ') }}</span></p>
+      <p class="muted small">The chair and secretary rotate automatically. Ask the senior officer if you need to swap.</p>
+    {% else %}
+      <div class="activity-head">
+        <div class="tags">
+          {% if a.recurring_id %}<span class="tag">{{ ui.icon('repeat') }}Every week</span>{% else %}<span class="tag">{{ ui.icon('plus') }}New</span>{% endif %}
+        </div>
+        <label class="check" style="min-height: 32px"><input type="checkbox" name="{{ p }}delete" value="1"> <span class="muted">Remove from plan</span></label>
+      </div>
+      <label>Activity <input name="{{ p }}title" value="{{ a.title }}" required></label>
+      <div class="fields-2">
+        <label>Department {{ f.dept_select(p ~ 'dept', a.department) }}</label>
+        <label>Funding {{ f.funding_select(p ~ 'funded', a.funded) }}</label>
+      </div>
+      <div class="fields-2">
+        <label>Target for the week <input name="{{ p }}target" value="{{ a.target }}"></label>
+        <label>Expected output <input name="{{ p }}output" value="{{ a.expected_output }}"></label>
+      </div>
+      <details class="disclose" {% if a.officer_ids|length > 1 %}open{% endif %}>
+        <summary>Working with others ({{ a.officer_ids|length - 1 }} selected)</summary>
+        {{ f.officer_checks(p ~ 'with', a.officer_ids, exclude=g.user.id) }}
+      </details>
+    {% endif %}
+  </article>
+  {% endfor %}
+
+  <div id="new-plan"></div>
+  <button type="button" class="btn btn-dashed" data-add="plan" style="margin-top: 12px">{{ ui.icon('plus') }}Add a new activity for next week</button>
+
+  <h2 class="section-title">{{ ui.icon('away') }}Will you be away next week?</h2>
+  <div class="card">
+    <label class="check"><input type="checkbox" name="away" value="1" data-toggle="away-fields" {% if absence %}checked{% endif %}> Yes, I will be away for all or part of {{ fmt_range(ns, ne) }}</label>
+    <div id="away-fields" class="fields-2 carry" style="margin-top: 10px" {% if not absence %}hidden{% endif %}>
+      <label>Reason
+        <select name="away_reason">
+          {% for code, label, _ in ABSENCE_REASONS %}<option value="{{ code }}" {% if absence and absence.reason == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></label>
+      <label>Details <small>(optional)</small> <input name="away_note" value="{{ absence.note if absence else '' }}" placeholder="For example: Monday to Wednesday"></label>
+    </div>
+  </div>
+  </section>
+
+  <div class="savebar">
+    <div class="save-progress" data-progress data-total="{{ total }}">
+      <p class="progress-text"><strong data-progress-count>{{ done }} of {{ total }}</strong> activities have a status</p>
+      <div class="meter" aria-hidden="true"><div class="meter-fill {% if total and done == total %}full{% endif %}" data-progress-fill style="transform: scaleX({{ (done / total) if total else 0 }})"></div></div>
+      <p class="autosave-status" data-autosave role="status"></p>
+    </div>
+    <div class="actions-row">
+      <button name="action" value="save" class="btn btn-secondary" data-busy-label="Saving…">{{ ui.icon('save') }}Save draft</button>
+      <button name="action" value="submit" class="btn btn-primary" data-busy-label="Submitting…">{{ ui.icon('send') }}Submit update</button>
+    </div>
+  </div>
+  </fieldset>
+</form>
+
+<template id="tpl-status">
+  <article class="activity is-new" data-state="done">
+    <input type="hidden" name="new-__K__-section" value="status">
+    <input type="hidden" name="new-__K__-key">
+    <div class="activity-head"><h3>Unplanned activity</h3><button type="button" class="btn btn-sm btn-danger" data-remove>{{ ui.icon('trash') }}Remove</button></div>
+    <label>Activity <input name="new-__K__-title" placeholder="What did you work on?"></label>
+    <div class="fields-2">
+      <label>Department {{ f.dept_select('new-__K__-dept', None) }}</label>
+      <label>Funding {{ f.funding_select('new-__K__-funded', 0) }}</label>
+    </div>
+    {{ f.status_picker('new-__K__-status', 'completed') }}
+    <div class="fields-2" style="margin-top: 14px">
+      <label>What was done <textarea name="new-__K__-progress" rows="2"></textarea></label>
+      <label>Pending or next action <input name="new-__K__-next"></label>
+    </div>
+    <details class="disclose"><summary>Working with others</summary>{{ f.officer_checks('new-__K__-with', [], exclude=g.user.id) }}</details>
+  </article>
+</template>
+
+<template id="tpl-plan">
+  <article class="activity is-new">
+    <input type="hidden" name="new-__K__-section" value="plan">
+    <input type="hidden" name="new-__K__-key">
+    <div class="activity-head"><h3>New activity for next week</h3><button type="button" class="btn btn-sm btn-danger" data-remove>{{ ui.icon('trash') }}Remove</button></div>
+    <label>Activity <input name="new-__K__-title" placeholder="For example: Review Riverside District Annual Statistical Abstract."></label>
+    <div class="fields-2">
+      <label>Department {{ f.dept_select('new-__K__-dept', None) }}</label>
+      <label>Funding {{ f.funding_select('new-__K__-funded', 0) }}</label>
+    </div>
+    <div class="fields-2">
+      <label>Target for the week <input name="new-__K__-target" placeholder="For example: Complete the review and consolidate comments."></label>
+      <label>Expected output <input name="new-__K__-output" placeholder="For example: Reviewed abstract with consolidated comments."></label>
+    </div>
+    <details class="disclose"><summary>Working with others</summary>{{ f.officer_checks('new-__K__-with', [], exclude=g.user.id) }}</details>
+  </article>
+</template>
+{% endblock %}

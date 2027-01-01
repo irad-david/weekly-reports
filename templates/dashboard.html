@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+{% macro row_tools(a, anchor) %}
+<div class="row-tools">
+  <a class="btn btn-icon" href="{{ url_for('main.edit_activity', activity_id=a.id, back=monday.isoformat()) }}" aria-label="Edit {{ a.title[:60] }}" title="Edit">{{ ui.icon('pencil') }}</a>
+  <form method="post" action="{{ url_for('main.move_activity', activity_id=a.id) }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="week" value="{{ monday.isoformat() }}">
+    <input type="hidden" name="anchor" value="{{ anchor }}">
+    <button name="direction" value="up" class="btn btn-icon" title="Move up" aria-label="Move up">{{ ui.icon('arrow-up') }}</button>
+    <button name="direction" value="down" class="btn btn-icon" title="Move down" aria-label="Move down">{{ ui.icon('arrow-down') }}</button>
+  </form>
+  <form method="post" action="{{ url_for('main.delete_activity', activity_id=a.id) }}" class="inline" data-confirm="Remove “{{ a.title[:60] }}” from the report?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="week" value="{{ monday.isoformat() }}">
+    <button class="btn btn-icon" title="Remove" aria-label="Remove {{ a.title[:60] }}">{{ ui.icon('trash') }}</button>
+  </form>
+</div>
+{% endmacro %}
+
+{% set ws, we = week_dates(week) %}
+{% set ns, ne = week_dates(nxt) %}
+{% set submitted = tracker|selectattr('submitted_at')|list|length %}
+{% set reported = status|length - counts.none %}
+<div class="page-head">
+  <div>
+    <h1>Weekly report</h1>
+    <p class="lede">Reporting week <strong>{{ fmt_range(ws, we) }}</strong>, planning week <strong>{{ fmt_range(ns, ne) }}</strong>.
+      {% if week.finalised_at %}<span class="chip ok">{{ ui.icon('lock') }}Finalised</span>{% else %}<span class="chip info">{{ ui.icon('clock') }}Open for officers</span>{% endif %}</p>
+  </div>
+  <nav class="week-switch" aria-label="Choose week">
+    <a href="{{ url_for('main.dashboard', week=prev_monday.isoformat()) }}" aria-label="Previous week">{{ ui.icon('chevron-left') }}</a>
+    <form method="get" class="inline">
+      <select name="week" onchange="this.form.submit()" aria-label="Jump to week">
+        {% for w in weeks %}{% set s, e = week_dates(w) %}
+        <option value="{{ w.monday }}" {% if w.id == week.id %}selected{% endif %}>Week ending {{ fmt_day(e) }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    <a href="{{ url_for('main.dashboard', week=next_monday.isoformat()) }}" aria-label="Next week">{{ ui.icon('chevron-right') }}</a>
+  </nav>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><span class="kpi-label">{{ ui.icon('users') }}Officers submitted</span><strong class="kpi-value">{{ submitted }}<small> / {{ tracker|length }}</small></strong></div>
+  <div class="kpi"><span class="kpi-label">{{ ui.icon('check-circle') }}Activities updated</span><strong class="kpi-value">{{ reported }}<small> / {{ status|length }}</small></strong></div>
+  <div class="kpi"><span class="kpi-label">{{ ui.icon('calendar') }}Planned next week</span><strong class="kpi-value">{{ plan|length }}</strong></div>
+  <div class="kpi {% if warnings %}alert{% endif %}"><span class="kpi-label">{{ ui.icon('alert') }}Things to check</span><strong class="kpi-value">{{ warnings|length }}</strong></div>
+</div>
+
+<div class="grid-3" style="margin-top: 16px">
+  <section class="card" aria-labelledby="tracker-h">
+    <div class="card-head"><h2 id="tracker-h">Officer updates</h2></div>
+    <div class="table-wrap">
+      <table class="tracker">
+        <thead><tr><th>Officer</th><th class="center">This week</th><th class="center">Next week</th><th>Update</th></tr></thead>
+        <tbody>
+        {% for t in tracker %}
+          <tr>
+            <td><span class="who"><span class="avatar" aria-hidden="true">{{ t.officer.name.split()[:2]|map('first')|join }}</span>{{ t.officer.name }}</span></td>
+            <td class="center num">{% if t.activities %}{{ t.reported }}/{{ t.activities }}{% else %}<span class="muted">none</span>{% endif %}</td>
+            <td class="center num">{{ t.planned }}</td>
+            <td>
+              {% if t.away %}<span class="chip">{{ ui.icon('away') }}Away</span>
+              {% elif t.submitted_at %}<span class="chip ok">{{ ui.icon('check') }}Submitted</span>
+              {% else %}<span class="chip warn">{{ ui.icon('clock') }}Waiting</span>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="ready-h">
+    <div class="card-head"><h2 id="ready-h">{% if warnings %}Check before you generate{% else %}Ready to generate{% endif %}</h2></div>
+    {% if warnings %}
+      <ul class="rows">{% for w in warnings %}<li><span class="rail missed" aria-hidden="true"></span><p class="grow small">{{ w }}</p></li>{% endfor %}</ul>
+    {% else %}
+      <div class="notice ok" style="margin: 0 0 14px">{{ ui.icon('check-circle') }}<p>Every activity has a status and every planned activity has a target.</p></div>
+    {% endif %}
+    <div class="actions-row" style="margin-top: 14px">
+      <a class="btn btn-primary" href="{{ url_for('main.preview_report', monday=monday.isoformat()) }}">{{ ui.icon('eye') }}Preview report</a>
+      <a class="btn btn-secondary" href="{{ url_for('main.download_report', monday=monday.isoformat()) }}">{{ ui.icon('download') }}Download Word</a>
+    </div>
+    <p class="muted small" style="margin-top: 8px">{{ filename }}</p>
+  </section>
+</div>
+
+<details class="card disclose" style="margin-top: 16px">
+  <summary><strong>Report settings</strong>: dates, note and finalising</summary>
+  <form method="post" action="{{ url_for('main.week_settings', monday=monday.isoformat()) }}" style="margin-top: 14px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fields-4">
+      <label>Reporting week starts <input type="date" name="start" value="{{ week.start_date }}"></label>
+      <label>Reporting week ends <input type="date" name="end" value="{{ week.end_date }}"></label>
+      <label>Planning week starts <input type="date" name="plan_start" value="{{ nxt.start_date }}"></label>
+      <label>Planning week ends <input type="date" name="plan_end" value="{{ nxt.end_date }}"></label>
+    </div>
+    <p class="hint">Public holidays are skipped automatically, for example 9 October. Adjust the dates for Eid or other one-off days.</p>
+    <label>Note under the plan
+      <textarea name="note" rows="2" placeholder="{{ auto_note or 'No note' }}">{{ week.note }}</textarea></label>
+    <p class="hint">Leave blank to use the note built from officers' absences{% if auto_note %} (“{{ auto_note }}”){% endif %}. Type <code>-</code> for no note.</p>
+    <div class="actions-row">
+      <button name="action" value="save" class="btn btn-secondary">{{ ui.icon('save') }}Save settings</button>
+      {% if week.finalised_at %}
+        <button name="action" value="reopen" class="btn btn-secondary">{{ ui.icon('lock') }}Reopen for officers</button>
+      {% else %}
+        <button name="action" value="finalise" class="btn btn-primary">{{ ui.icon('lock') }}Finalise week</button>
+      {% endif %}
+    </div>
+  </form>
+</details>
+
+<section class="card" style="margin-top: 16px" aria-labelledby="s1">
+  <div class="card-head">
+    <h2 id="s1">1. Status report for the week ending {{ fmt_day(we) }}</h2>
+    <a class="btn btn-sm btn-secondary" href="{{ url_for('main.edit_activity', monday=monday.isoformat(), section='status') }}">{{ ui.icon('plus') }}Add activity</a>
+  </div>
+  <div class="table-wrap">
+  <table class="report">
+    <thead><tr><th>No.</th><th>Activity</th><th>Department</th><th>Responsible officer(s)</th><th>Status and progress</th><th>Pending / next action</th><th>Funding</th><th></th></tr></thead>
+    <tbody>
+    {% for a in status %}
+      <tr id="s{{ a.id }}" class="{% if not status_text(a) %}missing{% endif %}">
+        <td>{{ loop.index }}</td>
+        <td>{{ a.title }}</td>
+        <td>{{ a.department }}</td>
+        <td>{% for line in officer_lines(a) %}{{ line }}<br>{% endfor %}</td>
+        <td>{% if status_text(a) %}{{ status_text(a) }}{% else %}{{ ui.status_chip(a) }}{% endif %}</td>
+        <td>{{ next_action_text(a) }}</td>
+        <td>{{ funding_text(a, 'status') }}</td>
+        <td>{{ row_tools(a, 's' ~ a.id) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">No activities for this week.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card" style="margin-top: 16px" aria-labelledby="s2">
+  <div class="card-head">
+    <h2 id="s2">2. Planned activities for {{ fmt_range(ns, ne) }}</h2>
+    <a class="btn btn-sm btn-secondary" href="{{ url_for('main.edit_activity', monday=monday.isoformat(), section='plan') }}">{{ ui.icon('plus') }}Add activity</a>
+  </div>
+  <div class="table-wrap">
+  <table class="report">
+    <thead><tr><th>No.</th><th>Planned activity</th><th>Department</th><th>Responsible officer(s)</th><th>Specific target for the week</th><th>Expected output</th><th>Funding</th><th></th></tr></thead>
+    <tbody>
+    {% for a in plan %}
+      <tr id="p{{ a.id }}" class="{% if not a.target %}missing{% endif %}">
+        <td>{{ loop.index }}</td>
+        <td>{{ a.title }}
+          <div class="tags" style="margin-top: 4px">{% if a.parent_id %}<span class="tag">{{ ui.icon('repeat') }}Carried over</span>{% endif %}{% if a.recurring_id %}<span class="tag">{{ ui.icon('repeat') }}Every week</span>{% endif %}</div></td>
+        <td>{{ a.department }}</td>
+        <td>{% for line in officer_lines(a) %}{{ line }}<br>{% endfor %}</td>
+        <td>{% if a.target %}{{ a.target }}{% else %}<span class="chip warn">{{ ui.icon('alert') }}No target yet</span>{% endif %}</td>
+        <td>{{ a.expected_output }}</td>
+        <td>{{ funding_text(a, 'plan') }}</td>
+        <td>{{ row_tools(a, 'p' ~ a.id) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">Nothing planned yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if final_note %}<p class="notice info" style="margin: 14px 0 0">{{ ui.icon('info') }}<span><strong>Note:</strong> {{ final_note }}</span></p>{% endif %}
+</section>
+{% endblock %}

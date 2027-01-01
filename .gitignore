@@ -1,0 +1,11 @@
+# Live data, secret key and logs stay on the server
+instance/
+.env
+__pycache__/
+*.pyc
+.venv/
+.wrangler/
+
+# Real reports contain staff names and work details
+*.docx
+!report_template.docx

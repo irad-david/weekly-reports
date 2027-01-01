@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Report preview{% endblock %}
+
+{% macro report_table(spec, rows, empty_cols) %}
+<table class="doc-table">
+  <colgroup>{% for w in spec.widths %}<col style="width: {{ w }}%">{% endfor %}</colgroup>
+  <thead>
+    <tr>{% for lines in spec.header %}<th>{% for line in lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</th>{% endfor %}</tr>
+  </thead>
+  <tbody>
+  {% for row in rows %}
+    <tr>
+    {% for cell in row %}
+      {% set blank = not (cell|join('')).strip() %}
+      <td class="{% if loop.first or loop.last %}center{% endif %}{% if blank and loop.index0 in empty_cols %} gap{% endif %}">
+        {% for line in cell %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+      </td>
+    {% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+{% block content %}
+<div class="page-head no-print">
+  <div>
+    <h1>Report preview</h1>
+    <p class="lede">This is what the Word report will contain. Page breaks in Word may fall in slightly different places.</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('main.dashboard', week=monday.isoformat()) }}">{{ ui.icon('chevron-left') }}Back to dashboard</a>
+</div>
+
+<div class="preview-toolbar no-print">
+  <a class="btn btn-primary" href="{{ url_for('main.download_report', monday=monday.isoformat()) }}">{{ ui.icon('download') }}Download Word report</a>
+  <button type="button" class="btn btn-secondary" onclick="window.print()">{{ ui.icon('printer') }}Print or save as PDF</button>
+  <span class="muted small">{{ ctx.filename }}</span>
+</div>
+
+{% if warnings %}
+<div class="notice warn no-print">
+  {{ ui.icon('alert') }}
+  <div>
+    <strong>Still to check</strong>
+    <ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+    <p class="small" style="margin-top: 6px">Empty cells are <span class="gap-key">striped</span> on screen only. They are not striped in the downloaded or printed report.</p>
+  </div>
+</div>
+{% endif %}
+
+<div class="sheet-scroll">
+  <article class="sheet">
+    {% if show_logo %}<img class="doc-logo" src="{{ url_for('static', filename='logo.png') }}" alt="Logo">{% endif %}
+    {% for line in layout.title %}<p class="doc-title">{{ line }}</p>{% endfor %}
+    <p class="doc-subtitle">Reporting Week: {{ ctx.reporting_range }} &nbsp; | &nbsp; Planning Week: {{ ctx.planning_range }}</p>
+
+    <p class="doc-heading">1. Status Report for the Week Ending {{ ctx.reporting_end }}</p>
+    {{ report_table(layout.status, ctx.status_rows, [4, 5]) }}
+
+    <p class="doc-heading">2. Planned Activities for {{ ctx.planning_range }}</p>
+    {{ report_table(layout.plan, ctx.plan_rows, [4, 5]) }}
+
+    {% if ctx.note %}<p class="doc-note"><strong>Note:</strong> <strong>{{ ctx.note }}</strong></p>{% endif %}
+  </article>
+</div>
+{% endblock %}

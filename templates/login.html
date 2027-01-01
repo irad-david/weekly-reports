@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Sign in{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block content %}
+<div class="auth">
+  <section class="auth-card" aria-labelledby="signin-h">
+    <div class="auth-top">
+      <span class="brand-logo"><img src="{{ url_for('static', filename='logo.png') }}" alt="{{ config.ORG_NAME }}" width="44" height="32"></span>
+      <div>
+        <h1 id="signin-h">Sign in</h1>
+        <p>Fill in your weekly update and next week's plan.</p>
+      </div>
+    </div>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn btn-primary" data-busy-label="Signing in…">{{ ui.icon('lock') }}Sign in</button>
+      <p class="muted small" style="margin-top: 14px">This is a trial version. Send your comments from the Feedback page after you sign in.</p>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Home{% endblock %}
+
+{% block hero %}
+{% set ws, we = week_dates(ov.week) %}
+{% set ns, ne = week_dates(ov.nxt) %}
+{% set total = ov.now|length %}
+<section class="week-band" aria-labelledby="hello">
+  <div class="wrap">
+    <h1 id="hello">{{ greeting }}, {{ g.user.name.split()[-1] }}</h1>
+    <p class="lede">
+      {% if ov.week.finalised_at %}This week's report has been finalised.
+      {% elif total and ov.reported == total and ov.submitted_at %}You're all set for this week.
+      {% elif total %}Your weekly update is due by {{ we.strftime('%A') }}, {{ fmt_day(we) }}.
+      {% else %}Nothing was planned for you this week. You can still plan next week.{% endif %}
+    </p>
+    <div class="band-grid">
+      <article class="band-panel" aria-label="This week">
+        <p class="when">{{ ui.icon('calendar-check') }}This week, {{ fmt_range(ws, we) }}</p>
+        <p class="big">{{ ov.reported }} of {{ total }} <small>activities updated</small></p>
+        <div class="band-meter" role="img" aria-label="{{ ov.reported }} of {{ total }} activities updated">
+          <span data-meter="{{ (ov.reported / total) if total else 0 }}" style="transform: scaleX({{ (ov.reported / total) if total else 0 }})"></span>
+        </div>
+        <div class="band-pills">
+          {% if ov.submitted_at %}<span class="band-pill">{{ ui.icon('check') }}Submitted {{ ov.submitted_at[8:10]|int }}/{{ ov.submitted_at[5:7]|int }} at {{ ov.submitted_at[11:16] }}</span>
+          {% else %}<span class="band-pill">{{ ui.icon('clock') }}Not submitted yet</span>{% endif %}
+        </div>
+        <a class="btn btn-on-brand" href="{{ url_for('main.my_week') }}">{{ ui.icon('pencil') }}{{ 'Review my week' if ov.submitted_at else 'Update my week' }}</a>
+      </article>
+      <article class="band-panel" aria-label="Next week">
+        <p class="when">{{ ui.icon('calendar') }}Next week, {{ fmt_range(ns, ne) }}</p>
+        <p class="big">{{ ov.plan|length }} <small>{{ 'activity' if ov.plan|length == 1 else 'activities' }} planned</small></p>
+        <div class="band-pills">
+          {% if ov.carried %}<span class="band-pill">{{ ui.icon('repeat') }}{{ ov.carried }} carried over</span>{% endif %}
+          {% if ov.away %}<span class="band-pill">{{ ui.icon('away') }}Away: {{ ABSENCE_LABELS[ov.away.reason] }}</span>{% endif %}
+        </div>
+        <a class="btn btn-on-brand" href="{{ url_for('main.my_week', tab='plan') }}">{{ ui.icon('plus') }}Plan next week</a>
+      </article>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block content %}
+{% if office %}
+<section class="card" aria-labelledby="office-h">
+  <div class="card-head">
+    <div>
+      <h2 id="office-h">The office this week</h2>
+      <p>{{ office.submitted }} of {{ office.officers }} officers have submitted their update.</p>
+    </div>
+    <div class="actions-row">
+      <a class="btn btn-secondary" href="{{ url_for('main.dashboard') }}">{{ ui.icon('dashboard') }}Open dashboard</a>
+      <a class="btn btn-primary" href="{{ url_for('main.preview_report', monday=monday.isoformat()) }}">{{ ui.icon('eye') }}Preview report</a>
+    </div>
+  </div>
+  {% if office.warnings %}
+  <div class="notice warn" style="margin: 0">
+    {{ ui.icon('alert') }}
+    <div><strong>{{ office.warnings|length }} thing{{ 's' if office.warnings|length != 1 }} to check before the report</strong>
+      <ul>{% for w in office.warnings[:3] %}<li>{{ w }}</li>{% endfor %}</ul></div>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<h2 class="section-title">{{ ui.icon('history') }}My work at a glance</h2>
+<div class="kpis">
+  <div class="kpi">
+    <span class="kpi-label">{{ ui.icon('check-circle') }}Completed, last 4 weeks</span>
+    <strong class="kpi-value">{{ ov.completed_4w }}</strong>
+    <p class="kpi-note">activities marked completed</p>
+  </div>
+  <div class="kpi {% if ov.now|length - ov.reported %}alert{% endif %}">
+    <span class="kpi-label">{{ ui.icon('clock') }}Still to update this week</span>
+    <strong class="kpi-value">{{ ov.now|length - ov.reported }}</strong>
+    <p class="kpi-note">{{ 'all done' if not (ov.now|length - ov.reported) else 'waiting for a status' }}</p>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">{{ ui.icon('repeat') }}Carried into next week</span>
+    <strong class="kpi-value">{{ ov.carried }}</strong>
+    <p class="kpi-note">unfinished work continuing</p>
+  </div>
+</div>
+
+<div class="grid-3" style="margin-top: 16px">
+  <section class="card" aria-labelledby="chart-h">
+    <div class="card-head">
+      <h2 id="chart-h">My last {{ ov.recent|length }} weeks</h2>
+    </div>
+    {% if ov.recent %}
+    <div class="legend" aria-hidden="true">
+      {% for code, label in STATE_GROUPS %}<span><i class="swatch {{ code }}"></i>{{ label }}</span>{% endfor %}
+    </div>
+    <ul class="weekbars">
+      {% for r in ov.recent %}
+      {% set s, e = week_dates(r.week) %}
+      {% set n = r.groups.values()|sum %}
+      <li class="weekbar" aria-label="Week ending {{ fmt_day(e) }}: {{ r.groups.done }} completed, {{ r.groups.progress }} in progress, {{ r.groups.missed }} not done">
+        <span class="wlabel">w/e {{ e.day }} {{ e.strftime('%b') }}</span>
+        <span class="bar" style="width: {{ (100 * n / ov.chart_max)|round(1) }}%">
+          {% for code, label in STATE_GROUPS if r.groups[code] %}
+          <span class="seg {{ code }}" style="flex: {{ r.groups[code] }}" data-tip="{{ r.groups[code] }} {{ label|lower }}" tabindex="0"></span>
+          {% endfor %}
+        </span>
+        <span class="wcount">{{ r.groups.done }}/{{ n }} done</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <details class="disclose" style="margin-top: 14px">
+      <summary>Show as a table</summary>
+      <div class="table-wrap" style="margin-top: 8px">
+        <table>
+          <thead><tr><th>Week ending</th>{% for code, label in STATE_GROUPS %}<th class="center">{{ label }}</th>{% endfor %}<th class="center">Total</th></tr></thead>
+          <tbody>
+          {% for r in ov.recent %}{% set s, e = week_dates(r.week) %}
+            <tr><td>{{ fmt_day(e) }}</td>{% for code, label in STATE_GROUPS %}<td class="center num">{{ r.groups[code] }}</td>{% endfor %}<td class="center num">{{ r.groups.values()|sum }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {% else %}
+    <p class="empty">{{ ui.icon('info') }}Your weekly history will appear here once you have reported on a week.</p>
+    {% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="recent-h">
+    <div class="card-head">
+      <h2 id="recent-h">Recent updates</h2>
+      <a href="{{ url_for('main.history') }}" class="small">See all</a>
+    </div>
+    {% set items = [] %}
+    {% for r in ov.recent[:2] %}{% for a in r.activities %}{% if items.append((r, a)) %}{% endif %}{% endfor %}{% endfor %}
+    {% if items %}
+    <ul class="rows">
+      {% for r, a in items[:6] %}{% set s, e = week_dates(r.week) %}
+      <li>
+        <span class="rail {{ state_group(a) }}" aria-hidden="true"></span>
+        <div class="grow">
+          <p class="title">{{ a.title }}</p>
+          <p class="sub">Week ending {{ fmt_day(e) }}</p>
+        </div>
+        {{ ui.status_chip(a) }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">{{ ui.icon('info') }}No earlier weeks yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Upload reports{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Upload reports</h1>
+    <p class="lede">Bring in weekly reports that were made in Word outside the system, in the office's usual report layout.</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('main.reports') }}">{{ ui.icon('chevron-left') }}Back to reports</a>
+</div>
+
+{% if errors %}
+<div class="notice warn" role="alert">{{ ui.icon('alert') }}
+  <div><strong>These files could not be read:</strong>
+    <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Word reports (.docx)
+    <input type="file" name="files" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple required>
+  </label>
+  <p class="hint">You can choose several at once, for example all the old reports (up to {{ limit_mb }} MB together).</p>
+  <ul class="hint">
+    <li>Each report's <strong>status table</strong> becomes the record for its reporting week, and its <strong>plan</strong> becomes the next week's plan.</li>
+    <li>Activities are matched by title, so uploading a corrected report updates the week instead of adding duplicates.</li>
+    <li>The original file is kept with the week, so it can be downloaded again from <em>Reports</em>.</li>
+    <li>Nothing is saved until you have checked the summary and confirmed.</li>
+  </ul>
+  <div class="actions-row">
+    <button class="btn btn-primary">{{ ui.icon('upload') }}Check reports</button>
+  </div>
+</form>
+{% endblock %}

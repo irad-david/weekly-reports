@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Reports</h1>
+    <p class="lede">Every weekly report, newest first. Open a week to review it, or preview and download the Word file.</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('main.upload_reports') }}">{{ ui.icon('upload') }}Upload reports</a>
+</div>
+
+{% if rows %}
+<div class="table-wrap card" style="padding: 0">
+  <table>
+    <thead>
+      <tr><th>Week ending</th><th>Status</th><th class="center">Activities updated</th><th class="center">Officers submitted</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+    {% set s, e = week_dates(r.week) %}
+      <tr>
+        <td>
+          <strong>{{ fmt_day(e) }}</strong>
+          <div class="muted small">{{ fmt_range(s, e) }}{% if r.week.monday == current %}, this week{% endif %}</div>
+        </td>
+        <td>
+          {% if r.week.finalised_at %}<span class="chip ok">{{ ui.icon('lock') }}Finalised</span>
+          {% elif r.reported < r.activities %}<span class="chip warn">{{ ui.icon('alert') }}Incomplete</span>
+          {% else %}<span class="chip info">{{ ui.icon('clock') }}Open</span>{% endif %}
+        </td>
+        <td class="center num">{{ r.reported }} / {{ r.activities }}</td>
+        <td class="center num">{{ r.submissions }} / {{ r.officers }}</td>
+        <td>
+          <div class="row-tools">
+            <a class="btn btn-sm btn-ghost" href="{{ url_for('main.dashboard', week=r.week.monday) }}">{{ ui.icon('dashboard') }}Open</a>
+            <a class="btn btn-sm btn-ghost" href="{{ url_for('main.preview_report', monday=r.week.monday) }}">{{ ui.icon('eye') }}Preview</a>
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('main.download_report', monday=r.week.monday) }}" aria-label="Download {{ r.filename }}">{{ ui.icon('download') }}Word</a>
+            {% if r.original %}<a class="btn btn-sm btn-ghost" href="{{ url_for('main.report_original', file_id=r.original.id) }}" aria-label="Download the uploaded original, {{ r.original.filename }}" title="Uploaded {{ r.original.uploaded_at[:10] }}: {{ r.original.filename }}">{{ ui.icon('upload') }}Original</a>{% endif %}
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty">{{ ui.icon('info') }}No reports yet.</p>
+{% endif %}
+{% endblock %}

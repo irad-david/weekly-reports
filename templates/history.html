@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}My history{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>My history</h1>
+    <p class="lede">Everything you have reported, newest week first.</p>
+  </div>
+</div>
+
+<nav class="filter-chips" aria-label="Filter by status">
+  <a href="{{ url_for('main.history') }}" {% if not state %}aria-current="true"{% endif %}>All</a>
+  {% for code, label in STATE_GROUPS %}
+  <a href="{{ url_for('main.history', state=code) }}" {% if state == code %}aria-current="true"{% endif %}>{{ ui.state_icon(code) }}{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% for w in weeks %}
+{% set s, e = week_dates(w.week) %}
+<section class="card week-group" aria-labelledby="w{{ w.week.id }}">
+  <header>
+    <div>
+      <h2 id="w{{ w.week.id }}">Week ending {{ fmt_day(e) }}</h2>
+      <p class="muted small">{{ fmt_range(s, e) }}</p>
+    </div>
+    <div class="tags">
+      {% if w.submitted_at %}<span class="chip ok">{{ ui.icon('check') }}Submitted</span>{% endif %}
+      {% if w.week.finalised_at %}<span class="chip">{{ ui.icon('lock') }}Report finalised</span>
+      {% else %}<a class="btn btn-sm btn-secondary" href="{{ url_for('main.my_week', week=w.week.monday) }}">{{ ui.icon('pencil') }}Open week</a>{% endif %}
+    </div>
+  </header>
+  <ul class="rows">
+    {% for a in w.activities %}
+    <li>
+      <span class="rail {{ state_group(a) }}" aria-hidden="true"></span>
+      <div class="grow">
+        <p class="title">{{ a.title }}</p>
+        {% if status_text(a) %}<p class="sub">{{ status_text(a) }}</p>{% endif %}
+        {% if a.next_action %}<p class="sub">Next: {{ a.next_action }}</p>{% endif %}
+      </div>
+      {{ ui.status_chip(a) }}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
+<p class="empty">{{ ui.icon('info') }}{{ 'Nothing matches this filter.' if state else 'Your reported weeks will appear here.' }}</p>
+{% endfor %}
+{% endblock %}

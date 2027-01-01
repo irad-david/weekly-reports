@@ -1,0 +1,44 @@
+{% import "_ui.html" as ui %}
+
+{% macro dept_select(name, current) -%}
+<select name="{{ name }}">
+  {% for d in departments %}<option {% if d == current %}selected{% endif %}>{{ d }}</option>{% endfor %}
+</select>
+{%- endmacro %}
+
+{% macro funding_select(name, funded) -%}
+<select name="{{ name }}">
+  <option value="0">Not funded</option>
+  <option value="1" {% if funded %}selected{% endif %}>Funded</option>
+</select>
+{%- endmacro %}
+
+{# One tap per status on phones; icon + word so colour never carries meaning alone. #}
+{% macro status_picker(name, current, legend='Status') -%}
+<fieldset class="status-field">
+  <legend>{{ legend }}</legend>
+  <div class="status-picker" data-status-group>
+    {% for code, label in STATUSES %}
+    <label class="status-option s-{{ code }}">
+      <input type="radio" name="{{ name }}" value="{{ code }}" {% if code == current %}checked{% endif %}>
+      <span>{{ ui.state_icon(code) }}{{ label }}</span>
+    </label>
+    {% endfor %}
+  </div>
+</fieldset>
+{%- endmacro %}
+
+{% macro officer_checks(name, selected, exclude=None) -%}
+<div class="people">
+  {% for o in all_officers if o.id != exclude %}
+  <label class="person"><input type="checkbox" name="{{ name }}" value="{{ o.id }}" {% if o.id in selected %}checked{% endif %}> {{ o.name }}</label>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro officer_select(name, current) -%}
+<select name="{{ name }}">
+  <option value="">Choose…</option>
+  {% for o in all_officers %}<option value="{{ o.id }}" {% if o.id == current %}selected{% endif %}>{{ o.name }}</option>{% endfor %}
+</select>
+{%- endmacro %}

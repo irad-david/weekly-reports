@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Problem{% endblock %}
+{% block content %}
+<div class="auth" style="padding-top: 8px">
+  <section class="auth-card" aria-labelledby="err-h">
+    <div class="auth-top">
+      {{ ui.icon('alert') }}
+      <h1 id="err-h">Something is not right</h1>
+    </div>
+    <div class="auth-body">
+      <p>{{ message }}</p>
+      <p style="margin-top: 16px"><a class="btn btn-secondary" href="{{ url_for('main.index') }}">{{ ui.icon('home') }}Go to the start</a></p>
+    </div>
+  </section>
+</div>
+{% endblock %}
